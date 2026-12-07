@@ -3,9 +3,9 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:crypto/crypto.dart';
-import 'package:flutter/cupertino.dart' show CupertinoSwitch;
+import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder, CupertinoSwitch;
 import 'package:device_preview/device_preview.dart';
-import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode;
+import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb, kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -2005,6 +2005,45 @@ class Habit extends ChangeNotifier {
       );
 }
 
+/// Debug-only sample habits covering every card state: done today, a live
+/// streak still waiting for today's NOPE, a broken streak, and a brand-new
+/// habit. Loaded by long-pressing the "nope." title in debug builds.
+List<Habit> buildSampleHabits(DateTime now) {
+  final today = DateTime(now.year, now.month, now.day, 9);
+  // Taps on each of the [days] days ending [endDaysAgo] days ago.
+  List<String> log(int days, {int endDaysAgo = 0}) => [
+        for (var i = days - 1 + endDaysAgo; i >= endDaysAgo; i--)
+          today.subtract(Duration(days: i)).toIso8601String(),
+      ];
+  Habit habit(String id, String name, String color, IconData icon,
+      {String tone = 'Light', int streak = 0, int longest = 0, int lastTapDaysAgo = -1, List<String>? urges, String? line}) {
+    return Habit(
+      id: 'sample-$id',
+      name: name,
+      tonePack: tone,
+      streak: streak,
+      longestStreak: longest,
+      lastTapMillis: lastTapDaysAgo < 0 ? 0 : today.subtract(Duration(days: lastTapDaysAgo)).millisecondsSinceEpoch,
+      urgeLog: urges,
+      lastLine: line,
+      colorValue: presetColors[color]!.toARGB32(),
+      iconCodePoint: icon.codePoint,
+    );
+  }
+
+  return [
+    habit('smoke', 'Smoking', 'Red', Icons.smoking_rooms,
+        tone: 'Savage', streak: 23, longest: 31, lastTapDaysAgo: 0, urges: log(23), line: "Pathetic impulse. Denied."),
+    habit('phone', 'Doomscrolling', 'Blue', Icons.phone_android,
+        streak: 6, longest: 12, lastTapDaysAgo: 1, urges: log(6, endDaysAgo: 1)),
+    habit('drink', 'Drinking', 'Purple', Icons.local_bar,
+        streak: 2, longest: 9, lastTapDaysAgo: 0, urges: log(2)),
+    habit('snack', 'Late-night snacks', 'Orange', Icons.fastfood,
+        streak: 0, longest: 4, lastTapDaysAgo: 5, urges: log(4, endDaysAgo: 5)),
+    habit('coffee', '4th coffee', 'Green', Icons.local_cafe),
+  ];
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // RESET CONFIRMATION — shared two-step gate for any destructive streak reset
 // ─────────────────────────────────────────────────────────────────────────────
@@ -2284,6 +2323,31 @@ class _NopeHomeState extends State<NopeHome> with TickerProviderStateMixin {
     });
   }
 
+  /// Debug-only: replaces the current habits with [buildSampleHabits]
+  /// after a confirmation, since it overwrites whatever is saved.
+  Future<void> _loadSampleHabits() async {
+    HapticFeedback.mediumImpact();
+    final confirmed = await showGlassDialog<bool>(
+      context: context,
+      builder: (dialogContext) => GlassDialog(
+        title: "Load sample data?",
+        content: const Text("Debug only. This replaces your current habits with sample ones."),
+        actions: [
+          GlassDialogAction(label: "Cancel", onTap: () => Navigator.pop(dialogContext, false)),
+          GlassDialogAction(label: "Load", tint: kAccent, onTap: () => Navigator.pop(dialogContext, true)),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final now = DateTime.now();
+    habits = buildSampleHabits(now);
+    for (final h in habits) {
+      h.refreshForToday(now);
+    }
+    setState(_resort);
+    await _saveHabits();
+  }
+
   Future<void> _saveHabits() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('habits', jsonEncode(habits.map((e) => e.toJson()).toList()));
@@ -2469,13 +2533,17 @@ class _NopeHomeState extends State<NopeHome> with TickerProviderStateMixin {
         clipBehavior: Clip.none,
         titleSpacing: 24,
         toolbarHeight: (kToolbarHeight + 8) * scale,
-        title: Text(
-          "nope.",
-          style: TextStyle(
-            fontSize: 30 * scale,
-            fontWeight: FontWeight.w800,
-            color: colors.ink,
-            letterSpacing: -0.9,
+        // Debug builds only: long-press the title to load sample habits.
+        title: GestureDetector(
+          onLongPress: kDebugMode ? _loadSampleHabits : null,
+          child: Text(
+            "nope.",
+            style: TextStyle(
+              fontSize: 30 * scale,
+              fontWeight: FontWeight.w800,
+              color: colors.ink,
+              letterSpacing: -0.9,
+            ),
           ),
         ),
         actions: [

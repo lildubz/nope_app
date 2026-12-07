@@ -4,18 +4,24 @@
         {
             "name": "nope_app",
             "request": "launch",
-            "type": "dart"
+            "type": "dart",
+            // Fixed port so the Ports panel can label it (see settings.json).
+            "args": ["--web-port", "8686"]
         },
         {
             "name": "nope_app (profile mode)",
             "request": "launch",
             "type": "dart",
+            // Fixed port so the Ports panel can label it (see settings.json).
+            "args": ["--web-port", "8686"],
             "flutterMode": "profile"
         },
         {
             "name": "nope_app (release mode)",
             "request": "launch",
             "type": "dart",
+            // Fixed port so the Ports panel can label it (see settings.json).
+            "args": ["--web-port", "8686"],
             "flutterMode": "release"
         },
         {
